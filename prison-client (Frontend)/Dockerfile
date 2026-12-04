@@ -1,21 +1,24 @@
-# --- Stage 1: Build the application ---
+# Stage 1: Build the React application
 FROM node:20-alpine AS build
 
 WORKDIR /app
 
 COPY package*.json ./
+
 RUN npm install
 
 COPY . .
 
-# Build the React application for production (generates static files)
 RUN npm run build
 
-# --- Stage 2: Serve the application using Nginx ---
+# Stage 2: Serve the application using Nginx
 FROM nginx:alpine
 
-# Copy the generated static files from the build stage to the Nginx web directory
+# Copy the production build
 COPY --from=build /app/dist /usr/share/nginx/html
+
+# Copy the custom Nginx configuration
+COPY nginx.conf /etc/nginx/conf.d/default.conf
 
 EXPOSE 80
 
