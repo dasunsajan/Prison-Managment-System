@@ -1,0 +1,113 @@
+pipeline {
+    agent {
+        label 'rootless-docker'
+    }
+
+    options {
+        disableConcurrentBuilds()
+        skipDefaultCheckout()
+        timeout(time: 20, unit: 'MINUTES')
+        timestamps()
+    }
+
+    environment {
+        INFRA_DIR = '/home/user/Desktop/devops-infrastructure'
+        AZURE_HOST = '13.70.5.146'
+        AZURE_USER = 'azureuser'
+    }
+
+    stages {
+
+        stage('Check Environment') {
+            steps {
+                sh '''
+                    whoami
+                    ansible --version
+                    ansible-playbook --version
+
+                    test -f "$INFRA_DIR/ansible/inventory.ini"
+                    test -f "$INFRA_DIR/ansible/deploy-app.yml"
+                    test -f "$INFRA_DIR/deployment/docker-compose.yml"
+                    test -r "$INFRA_DIR/deployment/.env"
+                '''
+            }
+        }
+
+        stage('Verify Azure Connection') {
+            steps {
+                sshagent(credentials: ['AZURE_SSH_KEY']) {
+                    sh '''
+                        ssh -o BatchMode=yes \
+                            -o StrictHostKeyChecking=yes \
+                            -o ConnectTimeout=15 \
+                            "$AZURE_USER@$AZURE_HOST" \
+                            "hostname && docker --version"
+                    '''
+                }
+            }
+        }
+
+        stage('Validate Ansible Playbook') {
+            steps {
+                dir("${env.INFRA_DIR}/ansible") {
+                    sh '''
+                        ansible-playbook deploy-app.yml \
+                            --syntax-check
+                    '''
+                }
+            }
+        }
+
+        stage('Deploy Application to Azure') {
+            steps {
+                sshagent(credentials: ['AZURE_SSH_KEY']) {
+                    dir("${env.INFRA_DIR}/ansible") {
+                        sh '''
+                            ansible-playbook deploy-app.yml \
+                                -e '{"ansible_ssh_private_key_file": null}'
+                        '''
+                    }
+                }
+            }
+        }
+
+        stage('Verify Running Containers') {
+            steps {
+                sshagent(credentials: ['AZURE_SSH_KEY']) {
+                    sh '''
+                        ssh -o BatchMode=yes \
+                            -o StrictHostKeyChecking=yes \
+                            "$AZURE_USER@$AZURE_HOST" \
+                            "cd /home/azureuser/pms-deployment && docker compose ps"
+                    '''
+                }
+            }
+        }
+
+        stage('Verify Application') {
+            steps {
+                sshagent(credentials: ['AZURE_SSH_KEY']) {
+                    sh '''
+                        ssh -o BatchMode=yes \
+                            -o StrictHostKeyChecking=yes \
+                            "$AZURE_USER@$AZURE_HOST" \
+                            "curl --fail --silent --show-error http://127.0.0.1/ > /dev/null"
+
+                        echo "Application HTTP verification passed."
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'CD pipeline completed successfully.'
+            echo 'Prison Management System deployed to Azure.'
+        }
+
+        failure {
+            echo 'CD pipeline failed. Check the console output.'
+        }
+    }
+}
