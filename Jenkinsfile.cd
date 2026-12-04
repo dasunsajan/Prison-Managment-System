@@ -58,18 +58,18 @@ pipeline {
             }
         }
 
-        stage('Deploy Application to Azure') {
-            steps {
-                sshagent(credentials: ['AZURE_SSH_KEY']) {
-                    dir("${env.INFRA_DIR}/ansible") {
-                        sh '''
-                            ansible-playbook deploy-app.yml \
-                                -e '{"ansible_ssh_private_key_file": null}'
-                        '''
-                    }
-                }
+       stage('Deploy Application to Azure') {
+    steps {
+        sshagent(credentials: ['AZURE_SSH_KEY']) {
+            dir("${env.INFRA_DIR}/ansible") {
+                sh '''
+                    ansible-playbook deploy-app.yml \
+                        -e '{"ansible_ssh_private_key_file": null, "ansible_ssh_common_args": "-o IdentitiesOnly=no -o BatchMode=yes -o StrictHostKeyChecking=yes"}'
+                '''
             }
         }
+    }
+}
 
         stage('Verify Running Containers') {
             steps {
