@@ -1,7 +1,7 @@
 export const translations = {
   en: {
     // Login
-    prisonName: "Welikada Prison",
+    prisonName: "Welikada Prison 012",
     staffLogin: "Staff Login",
     username: "Username",
     password: "Password",
